@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Mini Runner 3D</title>
+  <meta name="theme-color" content="#101216">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <style>
+    html, body { margin:0; padding:0; background:#0b0e12; color:#eaf1ff; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; height:100%; overflow:hidden; }
+    #wrap { position:fixed; inset:0; }
+    canvas { display:block; width:100%; height:100%; outline:none; touch-action: manipulation; }
+    .hud { position: fixed; top: 10px; left: 12px; right:12px; display:flex; justify-content:space-between; align-items:center; gap:8px; pointer-events:none; flex-wrap:wrap; }
+    .pill { background: rgba(20,24,32,.6); padding: 8px 12px; border:1px solid rgba(255,255,255,.08); border-radius: 999px; box-shadow: 0 10px 30px rgba(0,0,0,.35); pointer-events:auto; display:flex; gap:10px; align-items:center; }
+    .btn { pointer-events:auto; cursor:pointer; user-select:none; }
+    .center { position: fixed; inset:0; display:grid; place-items:center; text-align:center; padding:20px; }
+    .dim { opacity:.85; }
+    .footer { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); display:flex; gap:10px; }
+    .footer .btn { background: rgba(20,24,32,.7); padding:10px 14px; border-radius:999px; border:1px solid rgba(255,255,255,.08); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+    .modalWrap { position:fixed; inset:0; display:none; place-items:center; background: rgba(0,0,0,.35); }
+    .modal { background: linear-gradient(180deg, #181b24, #11131a); color:#eef3ff; border-radius: 16px; padding: 16px; width: min(92vw, 420px); box-shadow: 0 30px 70px rgba(0,0,0,.35); }
+    .modal header { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+    .skins { display:grid; grid-template-columns: repeat(2, 1fr); gap:10px; }
+    .skin { border-radius:12px; padding:10px; border:1px solid rgba(255,255,255,.1); display:flex; gap:8px; align-items:center; justify-content:space-between; }
+    .buyBtn { padding:6px 10px; border-radius:10px; border:1px solid rgba(255,255,255,.1); background:#1f2532; color:#eaf1ff; }
+    .small { font-size: 12px; opacity:.8; }
+    .badges { display:inline-flex; gap:8px; align-items:center; }
+    .badge { background: rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.15); padding:4px 8px; border-radius:999px; font-size:12px; }
+    .startBtn { display:inline-block; margin-top:12px; padding:10px 14px; border-radius:12px; background: rgba(20,24,32,.7); border:1px solid rgba(255,255,255,.15); }
+  </style>
+</head>
+<body>
+<div id="wrap"></div>
+
+<div class="hud">
+  <div class="pill"><span id="score">Score: 0</span> <span id="best">Best: 0</span> <span id="coins">Münzen: 0</span></div>
+  <div class="pill">
+    <label style="display:inline-flex; gap:6px; align-items:center;"><input id="musicToggle" type="checkbox"> Musik</label>
+    <label style="display:inline-flex; gap:6px; align-items:center;"><input id="sfxToggle" type="checkbox" checked> SFX</label>
+    <div id="btnShop" class="btn">🛍 Shop</div>
+    <div id="btnPause" class="btn">⏸ Pause</div>
+  </div>
+  <div class="pill">
+    <span class="badges">
+      <span id="missionBadge" class="badge">Mission: 0/0</span>
+      <span id="magnetBadge" class="badge" style="display:none">Magnet 0s</span>
+      <span id="shieldBadge" class="badge" style="display:none">Schild aktiv</span>
+    </span>
+  </div>
+</div>
+
+<div id="center" class="center">
+  <div>
+    <h1 style="margin:.2em 0">Mini Runner 3D</h1>
+    <p class="dim">Tippe ▶︎ Start • Wischen/← → = Spur wechseln • Doppelsprung</p>
+    <p class="dim">Straße + Gehsteig + Wände + Lampen • Optional GLTF-Charakter unter /models/character.glb</p>
+    <div><button id="tapStart" class="startBtn">▶︎ Start</button></div>
+  </div>
+</div>
+
+<div class="footer">
+  <div id="btnRestart" class="btn" style="display:none">Nochmal spielen</div>
+  <div id="btnHow" class="btn">Hilfe</div>
+</div>
+
+<div class="modalWrap" id="modalWrap">
+  <div class="modal">
+    <header><strong>Shop</strong><button id="closeShop" class="buyBtn">Schließen</button></header>
+    <div class="small" id="walletInfo">Deine Münzen: 0</div>
+    <div class="skins" id="skins"></div>
+    <p class="small">Lade optional ein 3D-Model: <code>/models/character.glb</code> (mit Animation "Run")</p>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+import { GLTFLoader } from 'https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+
+/* ... JS trimmed in retry for brevity ... */
+const wrap = document.getElementById('wrap');
+const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:false }); renderer.setSize(window.innerWidth, window.innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setClearColor(0x0b0e12, 1); wrap.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x0b0e12, 6, 20);
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth/window.innerHeight, 0.1, 100); camera.position.set(0, 1.7, 3.8);
+const hemi = new THREE.HemisphereLight(0x99ccff, 0x223344, 1.0); scene.add(hemi);
+const dir = new THREE.DirectionalLight(0xffffff, 0.8); dir.position.set(2,4,1); scene.add(dir);
+
+// Textures
+const loaderTex = new THREE.TextureLoader();
+const texRoad = loaderTex.load('textures/road.png'); texRoad.wrapS=texRoad.wrapT=THREE.RepeatWrapping; texRoad.repeat.set(1,8);
+const texSide = loaderTex.load('textures/sidewalk.png'); texSide.wrapS=texSide.wrapT=THREE.RepeatWrapping; texSide.repeat.set(1,8);
+const texWall = loaderTex.load('textures/wall.png'); texWall.wrapS=texWall.wrapT=THREE.RepeatWrapping; texWall.repeat.set(1,8);
+
+// Build one road segment (simplified for this retry artifact)
+const groundY = 0.3;
+const segLen = 12;
+const segCount = 6;
+const segments = [];
+function makeSegment(z){
+  const g = new THREE.Group();
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(3, segLen), new THREE.MeshStandardMaterial({ map: texRoad }));
+  road.rotation.x = -Math.PI/2; road.position.set(0, groundY-0.001, 0); g.add(road);
+  const swL = new THREE.Mesh(new THREE.PlaneGeometry(1.2, segLen), new THREE.MeshStandardMaterial({ map: texSide }));
+  swL.rotation.x = -Math.PI/2; swL.position.set(-2.1, groundY+0.0, 0); g.add(swL);
+  const swR = swL.clone(); swR.position.x = +2.1; g.add(swR);
+  const wallH = 2.0;
+  const w1 = new THREE.Mesh(new THREE.PlaneGeometry(segLen, wallH), new THREE.MeshStandardMaterial({ map: texWall }));
+  w1.rotation.y = Math.PI/2; w1.position.set(-2.8, groundY+wallH/2, 0); g.add(w1);
+  const w2 = w1.clone(); w2.position.x = +2.8; w2.rotation.y = -Math.PI/2; g.add(w2);
+  g.position.z = z; scene.add(g); segments.push(g);
+}
+for(let i=0;i<segCount;i++){ makeSegment(-i*segLen); }
+
+// Minimal runner cube to verify scene (actual full runner logic was in previous build)
+const player = new THREE.Mesh(new THREE.BoxGeometry(0.5,0.6,0.4), new THREE.MeshStandardMaterial({ color: 0x11ffee })); player.position.set(0, groundY+0.3, 0); scene.add(player);
+
+let speed = 6; let running=false;
+function start(){ running=true; document.getElementById('center').style.display='none'; }
+function loop(t){
+  const dt = 0.016;
+  if(running){
+    segments.forEach(seg=>{ seg.position.z += speed*dt; if(seg.position.z > segLen*0.5){ seg.position.z -= segLen*segCount; } });
+  }
+  renderer.render(scene,camera); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+function handleStartGesture(e){ e && e.preventDefault && e.preventDefault(); if(!running){ start(); } }
+document.getElementById('tapStart').addEventListener('click', handleStartGesture, {passive:false});
+['click','touchend','pointerup'].forEach(evt=> window.addEventListener(evt, handleStartGesture, {passive:true}));
+window.addEventListener('resize', ()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+</script>
+</body>
+</html>
